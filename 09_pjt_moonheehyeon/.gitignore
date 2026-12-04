@@ -1,0 +1,13 @@
+# 로컬 도구·PDF 분석 의존성·환경 값은 제출에서 제외
+tmp/
+.playwright-mcp/
+node_modules/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+venv/
+.venv/
+.DS_Store
+Thumbs.db
