@@ -1,0 +1,190 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container my-5">
+  {% if thread.cover_img %}
+  <div class="mb-3" style="width: 100%;">
+    <img src="{{ thread.cover_img.url }}" alt="Thread Cover Image" class="img-fluid">
+  </div>
+  {% endif %}
+
+  <div class="d-flex flex-row justify-content-between align-items-between">
+    <h1 class="mb-3">{{ thread.title }}</h1>
+    <div>
+      {% if thread.user == user %}
+        <a href="{% url 'books:thread_update' book.pk thread.pk %}" class="btn btn-secondary">수정</a>
+        <form action="{% url 'books:thread_delete' book.pk thread.pk %}" method="POST" class="d-inline ms-2">
+          {% csrf_token %}
+          <input type="submit" value="삭제" class="btn btn-danger">
+        </form>
+      {% endif %}
+    </div>
+  </div>
+  
+  <div class="mb-2">
+    <strong>도서:</strong> <a href="{% url 'books:detail' book.pk %}">{{ book.title }}</a>
+    <strong class="ms-2">작성자:</strong> <a href="{% url 'accounts:profile' thread.user.username %}">{{ thread.user.username }}</a>
+    <strong class="ms-2">독서일:</strong> {{ thread.reading_date }}
+  </div>
+  
+  <div class="mb-3">
+    <p>{{ thread.content }}</p>
+  </div>
+  
+  <div class="d-flex flex-row justify-content-start align-items-center gap-4">
+    <span><i class="bi bi-heart-fill"></i> <span id="likes-count">{{ thread.likes.count }}</span> 좋아요</span>
+    <form id="like-form" data-url="{% url "books:likes" book.pk thread.pk %}">
+      {% csrf_token %}
+      {% if user in thread.likes.all %}
+        <input type="submit" id="like-btn" value="좋아요 취소" class="btn btn-outline-success btn-sm">
+      {% else %}
+        <input type="submit" id="like-btn" value="좋아요" class="btn btn-success btn-sm">
+      {% endif %}
+    </form>
+  </div>
+  <hr>
+  
+  <!-- 쓰레드 댓글 출력 섹션 -->
+  <h3>댓글</h3>
+  <div class="mb-3" id="comment-list">
+    {% for comment in thread.comments.all %}
+      <div id="comment-{{ comment.pk }}" class="d-flex flex-row align-items-baseline gap-2">
+        <p>{{ comment.content }}</p>
+        <small ><a href="{% url 'accounts:profile' comment.user.username %}"> ({{ comment.user.username }})</a></small>
+        {% if comment.user == user %}
+          <button class="delete-comment-btn btn btn-outline-danger btn-sm" data-comment-id="{{ comment.pk }}">삭제</button>
+        {% endif %}
+      </div>
+    {% empty %}
+      <p id="no-comments">작성된 댓글이 없습니다.</p>
+    {% endfor %}
+  </div>
+
+  <!-- 댓글 작성 폼 -->
+  <h4>댓글 작성</h4>
+  <form id="comment-form" method="POST" action="{% url 'books:create_comment' book.pk thread.pk %}">
+    {% csrf_token %}
+    {{ comment_form.content }}
+    <input type="submit" value="전송">
+  </form>
+  
+  <hr>
+  
+  <a href="{% url 'books:detail' thread.book.pk %}" class="btn btn-secondary">BACK</a>
+</div>
+{% endblock content %}
+
+{% block script %}
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script>
+  // 좋아요
+  const likeForm = document.querySelector('#like-form')
+  const likeBtn = document.querySelector('#like-btn')
+  const likesCount = document.querySelector('#likes-count')
+  const csrftoken = likeForm.querySelector('[name=csrfmiddlewaretoken]').value
+
+  likeForm.addEventListener('submit', function (event) {
+    event.preventDefault()
+
+    axios ({
+      method: 'post',
+      url: likeForm.dataset.url,
+      headers: { 'X-CSRFToken': csrftoken },
+    })
+      .then((response) => {
+        const data = response.data
+
+        if (data.is_liked) {
+          likeBtn.value = '좋아요 취소'
+          likeBtn.className = 'btn btn-outline-success btn-sm'
+        } else {
+          likeBtn.value = '좋아요'
+          likeBtn.className = 'btn btn-success btn-sm'
+        }
+        likesCount.textContent = data.likes_count
+      })
+      .catch((error) => {
+        console.log(error)
+      })
+  })
+
+  // 댓글 공통 : 댓글 한 줄 만들기
+  const commentList = document.querySelector('#comment-list')
+  const bookPk = {{ book.pk }}
+
+  function createCommentElement(data) {
+    const wrapper = document.createElement('div')
+    wrapper.id = `comment-${data.comment_pk}`
+    wrapper.className = 'd-flex flex-row align-items-baseline gap-2'
+
+    const content = document.createElement('p')
+    content.textContent = data.content
+
+    const small = document.createElement('small')
+    const link = document.createElement('a')
+    link.href = data.profile_url
+    link.textContent = ` (${data.username})`
+    small.appendChild(link)
+
+    const delBtn = document.createElement('button')
+    delBtn.className = 'delete-comment-btn btn btn-outline-danger btn-sm'
+    delBtn.dataset.commentId = data.comment_pk
+    delBtn.textContent = '삭제'
+
+    wrapper.append(content, small, delBtn)
+    return wrapper
+  }
+
+  // 댓글 생성
+  const commentForm = document.querySelector('#comment-form')
+
+  commentForm.addEventListener('submit', function (event) {
+    event.preventDefault()
+
+    axios({
+      method: 'post',
+      url: commentForm.action,
+      headers: { 'X-CSRFToken': csrftoken },
+      data: new FormData(commentForm),
+    })
+      .then((response) => {
+        //작성된 댓글이 없습니다. 문구 제거
+        const noComments = document.querySelector('#no-comments')
+        if (noComments) noComments.remove()
+
+        commentList.appendChild(createCommentElement(response.data))
+        commentForm.reset()
+      })
+      .catch((error) => {
+        console.log(error)
+      })
+  })
+
+  // 댓글 삭제 (동적으로 추가된 버튼도 동작하도록 이벤트 위임 사용)
+  commentList.addEventListener('click', function (event) {
+    if (!event.target.classList.contains('delete-comment-btn')) return
+
+    const commentId = event.target.dataset.commentId
+
+    axios({
+      method: 'post',
+      url: `/books/${bookPk}/comment/${commentId}/delete/`,
+      headers: { 'X-CSRFToken': csrftoken },
+    })
+      .then(() => {
+        document.querySelector(`#comment-${commentId}`).remove()
+
+        // 댓글이 하나도 없으면 안내 문구 다시 표시
+        if (!commentList.querySelector('[id^="comment-"]')) {
+          const empty = document.createElement('p')
+          empty.id = 'no-comments'
+          empty.textContent = '작성된 댓글이 없습니다.'
+          commentList.appendChild(empty)
+        }
+      })
+      .catch((error) => {
+        console.log(error)
+      })
+  })
+</script>
+{% endblock script %}

@@ -1,0 +1,9 @@
+# .gitignore (없는 줄만 추가)
+venv/
+.venv/
+__pycache__/
+*.pyc
+db.sqlite3
+media/
+.env
+.vscode/
